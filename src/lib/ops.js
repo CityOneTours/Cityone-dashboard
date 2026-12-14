@@ -1,0 +1,95 @@
+import { addDays, dayNumber, round2, uid } from './utils';
+import { rowTotal } from './calc';
+
+// Column order == the order used in your current Excel sheet.
+export const OPS_COLUMNS = [
+  { key: 'date', label: 'Date' },
+  { key: 'opNo', label: 'Operation Number' },
+  { key: 'token', label: 'Token Number' },
+  { key: 'clientName', label: 'Client Name' },
+  { key: 'pax', label: 'Adults / Child' },
+  { key: 'service', label: 'Service Remarks' },
+  { key: 'pickupTime', label: 'Pickup Time' },
+  { key: 'pickupPoint', label: 'Pickup Point' },
+  { key: 'dropPoint', label: 'Drop Point' },
+  { key: 'tourTime', label: 'Tour Time' },
+  { key: 'clientContact', label: 'Client Contact' },
+  { key: 'vehicleType', label: 'Vehicle Type' },
+  { key: 'driverName', label: 'Driver Name' },
+  { key: 'driverContact', label: 'Driver Contact' },
+  { key: 'supplier', label: 'Supplier Name' },
+  { key: 'flight', label: 'Flight Details' },
+  { key: 'sicPvt', label: 'SIC / PVT' },
+  { key: 'supplierCost', label: 'Supplier Cost' },
+  { key: 'saleAmount', label: 'Sale Amount' },
+  { key: 'paymentStatus', label: 'Payment Status' },
+  { key: 'opsStaff', label: 'Ops Staff' },
+  { key: 'salesStaff', label: 'Sales Staff' },
+  { key: 'invoiceNo', label: 'Invoice Number' },
+  { key: 'billNo', label: 'Bill Number' },
+  { key: 'notes', label: 'Remarks' },
+  { key: 'status', label: 'Status' },
+];
+
+export const blankOpsRow = (over = {}) => ({
+  id: uid('ops'),
+  date: '',
+  opNo: '',
+  token: '',
+  clientName: '',
+  adults: 2,
+  children: 0,
+  service: '',
+  pickupTime: '',
+  pickupPoint: '',
+  dropPoint: '',
+  tourTime: '',
+  clientContact: '',
+  vehicleType: '',
+  driverId: '',
+  driverName: '',
+  driverContact: '',
+  supplier: '',
+  supplierId: '',
+  businessType: 'Inbound Dubai',
+  flight: '',
+  sicPvt: 'PVT',
+  supplierCost: 0,
+  saleAmount: 0,
+  paymentStatus: 'Pending',
+  opsStaff: '',
+  opsStaffId: '',
+  salesStaff: '',
+  invoiceNo: '',
+  billNo: '',
+  notes: '',
+  status: 'Upcoming',
+  ...over,
+});
+
+// One costing row (Day 2 - City tour) becomes one service row on that date.
+export function buildOpsFromCosting(costing, variant, { opsStaff = '', salesStaff = '', invoice = null } = {}) {
+  const markup = Number(variant.markup) || 0;
+  return variant.rows.map((r) =>
+    blankOpsRow({
+      date: addDays(costing.travelFrom, dayNumber(r.day) - 1),
+      opNo: costing.opNo,
+      token: costing.token,
+      clientName: costing.customer,
+      businessType: costing.businessType || 'Inbound Dubai',
+      destinationCountry: costing.destinationCountry || 'UAE',
+      adults: Number(costing.adults) || 0,
+      children: Number(costing.children) || 0,
+      service: r.desc,
+      clientContact: costing.phone,
+      sicPvt: /\bSIC\b/i.test(r.desc) ? 'SIC' : 'PVT',
+      supplierCost: costing.businessType === 'Outbound' ? 0 : rowTotal(r),
+      saleAmount: costing.businessType === 'Outbound' ? 0 : round2(rowTotal(r) * (1 + markup / 100)),
+      opsStaff,
+      salesStaff,
+      invoiceNo: invoice?.invoiceNo || '',
+      billNo: invoice?.billNo || '',
+      paymentStatus: invoice?.status || 'Pending',
+    })
+  );
+}
