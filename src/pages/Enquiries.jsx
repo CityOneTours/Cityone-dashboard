@@ -5,7 +5,7 @@ import CrudPage from '../components/CrudPage';
 import TaskModal from '../components/TaskModal';
 import { useDB } from '../lib/store';
 import { useToast } from '../lib/ui';
-import { packageTemplates } from '../lib/packageTemplates';
+import { blankVariant } from '../lib/packageTemplates';
 import { formatNo } from '../lib/invoicing';
 import { addDays, genToken, todayStr, waLink } from '../lib/utils';
 
@@ -24,11 +24,12 @@ export default function Enquiries() {
       return;
     }
     const start = row.travelDate || todayStr();
+    const v0 = blankVariant();
     const c = add('costings', {
       opNo: formatNo('op', n), token: genToken(), customer: row.name, phone: row.phone, email: row.email || '',
       travelFrom: start, travelTo: addDays(start, 4), adults: Number(row.travellers) || 2, children: 0, ppBasis: 'all',
-      businessType: 'Inbound Dubai', destinationCountry: 'UAE', activeVariant: 'dubai-4n', status: 'Draft',
-      notes: row.message || '', variants: packageTemplates(), ownerId: user.id, enquiryId: row.id,
+      businessType: 'Inbound Dubai', destinationCountry: 'UAE', activeVariant: v0.id, status: 'Draft',
+      notes: row.message || '', variants: [v0], ownerId: user.id, enquiryId: row.id,
     });
     if (row.status === 'New') update('enquiries', row.id, { status: 'Contacted' });
     toast.success('Costing sheet created from this enquiry.');

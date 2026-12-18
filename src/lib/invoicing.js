@@ -1,4 +1,4 @@
-import { calcTotals, costingTotals, invoiceStatus } from './calc';
+import { calcTotals, costingTotals, invoiceStatus, rowTotal } from './calc';
 import { pad, todayStr, uid, round2, num } from './utils';
 
 export const formatNo = (kind, n) => {
@@ -10,7 +10,7 @@ export const formatNo = (kind, n) => {
 
 // Allocate the agreed selling price across days. Internal supplier rates stay in Costing.
 export function customerRows(rows = [], total = 0) {
-  const weights = rows.map((r) => Math.max(0, num(r.rate) * num(r.pax)));
+  const weights = rows.map((r) => Math.max(0, rowTotal(r)));
   const sum = weights.reduce((a, b) => a + b, 0);
   let allocated = 0;
   return rows.map((r, i) => {
@@ -47,6 +47,7 @@ export function buildInvoice(costing, variant, { invoiceNo, billNo, dueDate, sho
     net: t.net,
     markupAmt: t.markupAmt,
     total: t.total,
+    extras: t.extras,
     pp: t.pp,
     issueDate: todayStr(),
     dueDate,
@@ -69,7 +70,8 @@ export function recalcInvoice(inv) {
   }
   const t = calcTotals(inv.rows, inv.markup, inv.adults, inv.children, inv.ppBasis);
   const paid = round2((inv.payments || []).reduce((s, p) => s + num(p.amount), 0));
-  const next = { ...inv, net: t.net, markupAmt: t.markupAmt, total: t.total, pp: t.pp, paid };
+  const total = round2(t.total + num(inv.extras));
+  const next = { ...inv, net: t.net, markupAmt: t.markupAmt, total, pp: round2(total / t.persons), paid };
   next.status = invoiceStatus(next);
   return next;
 }

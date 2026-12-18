@@ -35,3 +35,16 @@ export function packageTemplates(businessType = 'Inbound Dubai', destination = '
     })),
   }));
 }
+
+// A blank package option. Staff add every day of the itinerary themselves.
+export function blankVariant(label = 'Package 1') {
+  return {
+    id: uid('v'),
+    label,
+    nights: 0,
+    days: 1,
+    markup: 0,
+    outboundFinal: '',
+    rows: [{ id: uid('r'), day: 'Day 1', desc: '', rate: '', pax: '', childRate: '', childPax: '' }],
+  };
+}

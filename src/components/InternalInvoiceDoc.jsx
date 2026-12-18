@@ -1,7 +1,7 @@
 import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { invoiceBalance, rowTotal } from '../lib/calc';
+import { evalAmount, invoiceBalance, rowTotal } from '../lib/calc';
 import { fmtDate, num } from '../lib/utils';
 import { Badge } from '../lib/ui';
 
@@ -212,7 +212,7 @@ export async function openInternalInvoicePrint(inv, settings, logoUrl) {
       ? rows.map((row) => [
           row.day,
           row.desc,
-          money(settings, row.rate),
+          money(settings, evalAmount(row.rate)),
           String(row.pax),
           money(settings, rowTotal(row)),
         ])
@@ -491,7 +491,7 @@ export function InternalInvoiceView({ inv, settings, logoUrl }) {
                   <tr key={row.id}>
                     <td>{row.day}</td>
                     <td>{row.desc}</td>
-                    <td>{fmt(row.rate)}</td>
+                    <td>{fmt(evalAmount(row.rate))}</td>
                     <td>{row.pax}</td>
                     <td>{fmt(rowTotal(row))}</td>
                   </tr>

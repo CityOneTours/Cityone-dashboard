@@ -1,8 +1,8 @@
 import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { invoiceBalance } from '../lib/calc';
-import { costingTotals } from '../lib/calc';
+import { invoiceBalance, QUOTE_NOTES } from '../lib/calc';
+import { advanceOf, costingTotals, fmtCur, optionTotals, pricedHotel, quoteFx } from '../lib/calc';
 import { fmtDate, num } from '../lib/utils';
 import { Badge } from '../lib/ui';
 
@@ -16,9 +16,11 @@ const imageData = (url) => new Promise((resolve, reject) => {
   image.src = url;
 });
 
-async function customerPDF({ title, number, customer, phone, email, travelFrom, travelTo, rows, total, paid = 0, dueDate, settings, logoUrl }) {
+async function customerPDF({ title, number, customer, phone, email, travelFrom, travelTo, rows, total, paid = 0, dueDate, settings, logoUrl, hotels = [], notes = [], breakdown = null, currency = null, advance = null }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const [red, green, blue] = color(settings);
+  const cur = currency || { code: 'AED', rate: 1 };
+  const amt = (n) => (cur.code === 'AED' ? money(settings, n) : fmtCur(cur.code, n * cur.rate));
   const left = 42, right = 553;
   let y = 52;
   let logoWidth = 0;
@@ -59,11 +61,60 @@ async function customerPDF({ title, number, customer, phone, email, travelFrom, 
     margin: { left, right: 42 },
   });
   y = doc.lastAutoTable.finalY + 24;
+  if (hotels.length) {
+    if (y > 650) { doc.addPage(); y = 54; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(red, green, blue); doc.text('HOTEL OPTIONS', left, y);
+    autoTable(doc, {
+      startY: y + 8,
+      head: [['Hotel', 'Category', 'Room type / notes', 'Check-in', 'Check-out', 'Package total', 'Per person']],
+      body: hotels.map((h) => [h.hotel || '', h.category || '', h.note || '', h.checkIn || '14:00', h.checkOut || '11:59 (next day)', h.hasPrice ? amt(h.total) : '-', h.hasPrice ? amt(h.pp) : '-']),
+      styles: { fontSize: 9, cellPadding: 6, lineColor: [225, 231, 240], lineWidth: 0.5 },
+      headStyles: { fillColor: [red, green, blue], textColor: 255 },
+      columnStyles: { 1: { cellWidth: 70 }, 5: { halign: 'right' }, 6: { halign: 'right' } },
+      margin: { left, right: 42 },
+    });
+    y = doc.lastAutoTable.finalY + 24;
+  }
+  if (breakdown) {
+    if (y > 600) { doc.addPage(); y = 54; }
+    const lines = [['Land package', amt(breakdown.land)]];
+    if (breakdown.hotel > 0) lines.push(['Hotel accommodation' + (breakdown.hotelName ? ' - ' + breakdown.hotelName : '') + ' (incl. tourism dirham)', amt(breakdown.hotel)]);
+    if (breakdown.visa > 0) lines.push(['Visa', amt(breakdown.visa)]);
+    if (breakdown.extraBed > 0) lines.push(['Extra bed', amt(breakdown.extraBed)]);
+    if (breakdown.supplements > 0) lines.push(['Supplements', amt(breakdown.supplements)]);
+    if (breakdown.pp > 0) lines.push(['Per person', amt(breakdown.pp)]);
+    lines.push(['FINAL PACKAGE PRICE', amt(breakdown.total)]);
+    autoTable(doc, {
+      startY: y,
+      head: [['Price breakdown', 'Amount']],
+      body: lines,
+      styles: { fontSize: 9, cellPadding: 7, lineColor: [225, 231, 240], lineWidth: 0.5 },
+      headStyles: { fillColor: [red, green, blue], textColor: 255 },
+      columnStyles: { 1: { halign: 'right', cellWidth: 140 } },
+      didParseCell: (d) => {
+        if (d.section === 'body' && d.row.index === lines.length - 1) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = [red, green, blue]; }
+      },
+      margin: { left, right: 42 },
+    });
+    y = doc.lastAutoTable.finalY + 24;
+  }
+  if (breakdown && advance && advance.pct > 0) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(red, green, blue);
+    doc.text('Advance payment: ' + advance.pct + '% (' + amt(advance.amount) + ') is required before booking to confirm the reservation.', left, y);
+    y += 26;
+  }
   if (y > 735) { doc.addPage(); y = 54; }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(red, green, blue);
-  doc.text(`Final package price: ${money(settings, total)}`, right, y, { align: 'right' });
+  if (!breakdown) doc.text(`Final package price: ${money(settings, total)}`, right, y, { align: 'right' });
   y += 32;
   if (y > 710) { doc.addPage(); y = 54; }
+  if (notes.length) {
+    if (y > 680) { doc.addPage(); y = 54; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(red, green, blue); doc.text('IMPORTANT NOTES', left, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(80);
+    notes.forEach((n, i) => doc.text('- ' + n, left, y + 14 + i * 13));
+    y += 14 + notes.length * 13 + 20;
+  }
   if (settings.invoice?.terms) {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(red, green, blue); doc.text('TERMS & CONDITIONS', left, y);
     doc.setFont('helvetica', 'normal'); doc.setTextColor(80); doc.text(doc.splitTextToSize(settings.invoice.terms, 510), left, y + 14);
@@ -72,10 +123,12 @@ async function customerPDF({ title, number, customer, phone, email, travelFrom, 
 }
 
 export async function openCustomerQuote(costing, variant, settings, logoUrl) {
-  const total = costingTotals(costing, variant).total;
+  const t = costingTotals(costing, variant);
+  const breakdown = { land: t.landTotal, hotel: t.hotel, hotelName: pricedHotel(costing)?.hotel || '', visa: t.visa, extraBed: t.extraBed, supplements: t.supplements, pp: t.pp, total: t.total };
   return customerPDF({ title: 'QUOTATION', number: costing.opNo, customer: costing.customer, phone: costing.phone,
     email: costing.email, travelFrom: costing.travelFrom, travelTo: costing.travelTo,
-    rows: variant.rows, total, settings, logoUrl });
+    rows: variant.rows, total: t.total, settings, logoUrl, hotels: optionTotals(costing, t), notes: QUOTE_NOTES,
+    breakdown, currency: quoteFx(costing), advance: advanceOf(costing, t.total) });
 }
 
 export async function openInvoicePrint(inv, settings, logoUrl) {

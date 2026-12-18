@@ -117,6 +117,7 @@ export function DBProvider({ children }) {
   const fromServerRef = useRef(new WeakSet()); // objects that came from the server (do not send them back)
   const queueRef = useRef(Promise.resolve());
   const revRef = useRef(0);
+  const lastRevRef = useRef(new Map()); // newest version we sent per record; older live copies are ignored
 
   // ---------- sign-in state ----------
   useEffect(() => {
@@ -162,6 +163,9 @@ export function DBProvider({ children }) {
       }
       const { coll, data } = payload.new;
       if (!coll || !data?.id || pendingRef.current.has(`${coll}:${data.id}`)) return;
+      // A late copy of an older save must not overwrite a newer one.
+      const newest = lastRevRef.current.get(`${coll}:${data.id}`);
+      if (newest && data._rev && data._rev < newest) return;
       const prevItem = (dbRef.current[coll] || []).find((x) => x.id === data.id);
       fromServerRef.current.add(data);
       setDb((d) => applyRecord(d, coll, data));
@@ -235,10 +239,10 @@ export function DBProvider({ children }) {
     if (!upserts.length && !deletes.length && !kv.length) return;
 
     revRef.current += 1;
-    const rev = `${Date.now()}.${revRef.current}`;
+    const rev = Date.now() * 1000 + (revRef.current % 1000); // increases across page reloads too
     const keys = [];
     const work = {
-      upserts: upserts.map((u) => { keys.push([`${u.coll}:${u.id}`, rev]); return u; }),
+      upserts: upserts.map((u) => { keys.push([`${u.coll}:${u.id}`, rev]); lastRevRef.current.set(`${u.coll}:${u.id}`, rev); return { ...u, data: { ...u.data, _rev: rev } }; }),
       deletes: deletes.map((d) => { keys.push([`${d.coll}:${d.id}`, rev]); return d; }),
       kv: kv.map((k) => { keys.push([`kv:${k.key}`, rev]); return k; }),
     };

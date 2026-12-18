@@ -186,6 +186,7 @@ export default function Layout({ children }) {
       </aside>
 
       <div className="main">
+        {import.meta.env.DEV && <div className="test-banner" role="status">TEST MODE (localhost) · changes made here must not be treated as live data</div>}
         <header className="topbar">
           <button className="icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
           <h2 className="top-title">{current?.label || 'Dashboard'}</h2>

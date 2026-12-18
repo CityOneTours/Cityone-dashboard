@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { blankOpsRow, OPS_COLUMNS } from './ops';
-import { calcTotals, OPS_STATUS, PAY_STATUS, rowTotal, VEHICLE_TYPES } from './calc';
-import { fmtDate, num, toISODate, todayStr } from './utils';
+import { advanceOf, calcTotals, costingTotals, evalAmount, OPS_STATUS, optionTotals, PAY_STATUS, pricedHotel, QUOTE_NOTES, quoteFx, rowTotal, VEHICLE_TYPES } from './calc';
+import { fmtDate, num, round2, toISODate, todayStr } from './utils';
 
 const save = (wb, name) => XLSX.writeFile(wb, name);
 const safeSheet = (s) => String(s).replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet';
@@ -21,33 +21,61 @@ export function exportSheet(name, cols, rows, db) {
 /* ------------------------------------------------------------------ */
 /* Costing  ->  Excel (same layout as the manual sheet, with formulas)  */
 /* ------------------------------------------------------------------ */
+// Hotel options and the customer notes printed under the costing.
+function extraBlocks(costing, t) {
+  const opts = optionTotals(costing, t);
+  const out = [];
+  if (opts.length) out.push([], ['HOTEL OPTIONS'], ['Hotel', 'Category', 'Room type / notes', 'Check-in', 'Check-out', 'Package total (AED)', 'Per person (AED)'], ...opts.map((h) => [h.hotel || '', h.category || '', h.note || '', h.checkIn || '14:00', h.checkOut || '11:59 (next day)', h.hasPrice ? h.total : '-', h.hasPrice ? h.pp : '-']));
+  out.push([], ['IMPORTANT NOTES'], ...QUOTE_NOTES.map((n) => ['', n]));
+  return out;
+}
+
+// [label, amount] lines for the price breakdown; the final price is always last.
+function priceLines(costing, t) {
+  const h = pricedHotel(costing);
+  const fx = quoteFx(costing);
+  const adv = advanceOf(costing, t.total);
+  const lines = [];
+  if (t.hotel > 0) lines.push(['Hotel – ' + (h?.hotel || 'accommodation') + ' (incl. tourism dirham)', t.hotel]);
+  if (t.visa > 0) lines.push(['Visa', t.visa]);
+  if (t.extraBed > 0) lines.push(['Extra bed', t.extraBed]);
+  if (t.supplements > 0) lines.push(['Supplements', t.supplements]);
+  lines.push(['Per person', t.pp]);
+  lines.push(['FINAL PACKAGE PRICE (AED)', t.total]);
+  if (fx.code !== 'AED') lines.push(['Final package price in ' + fx.code + ' (1 AED = ' + fx.rate + ' ' + fx.code + ')', round2(t.total * fx.rate)]);
+  if (adv.pct > 0) lines.push(['Advance before booking (' + adv.pct + '%) in ' + fx.code, round2(adv.amount * fx.rate)]);
+  return lines;
+}
+
 function costingSheet(costing, variant) {
+  const t = costingTotals(costing, variant);
+  const travel = fmtDate(costing.travelFrom) + ' to ' + fmtDate(costing.travelTo);
   if (costing.businessType === 'Outbound') {
     const ws = XLSX.utils.aoa_to_sheet([
       ['Operation No', costing.opNo], ['Customer', costing.customer], ['Destination country', costing.destinationCountry || ''],
-      ['Travel dates', `${fmtDate(costing.travelFrom)} to ${fmtDate(costing.travelTo)}`], [],
+      ['Travel dates', travel], [],
       ['Day', 'Service description'], ...variant.rows.map((r) => [r.day, r.desc]), [],
-      ['Final package rate (AED)', num(variant.outboundFinal)],
+      ['Land package (AED)', t.landTotal],
+      ...priceLines(costing, t),
+      ...extraBlocks(costing, t),
     ]);
-    ws['!cols'] = [{ wch: 25 }, { wch: 65 }];
+    ws['!cols'] = [{ wch: 25 }, { wch: 65 }, { wch: 30 }];
     return ws;
   }
   const rows = variant.rows;
   const head = [
     ['Operation No', costing.opNo, '', 'Token No', costing.token],
     ['Customer', costing.customer, '', 'Contact', costing.phone || ''],
-    ['Travel dates', `${fmtDate(costing.travelFrom)} to ${fmtDate(costing.travelTo)}`, '', 'Package', variant.label],
+    ['Travel dates', travel, '', 'Package', variant.label],
     ['Adults', num(costing.adults), '', 'Children', num(costing.children)],
     [],
-    ['Day', 'Service Description', 'Rate Per Adult', 'No. of Pax', 'Total'],
+    ['Day', 'Service Description', 'Adult Rate', 'Child Rate', 'Total'],
   ];
   const start = head.length; // 0-based index of first data row
-  const body = rows.map((r) => [r.day, r.desc, num(r.rate), num(r.pax), rowTotal(r)]);
-  const t = calcTotals(rows, variant.markup, costing.adults, costing.children, costing.ppBasis);
+  const body = rows.map((r) => [r.day, r.desc, evalAmount(r.rate), evalAmount(r.childRate), rowTotal(r)]);
   const first = start + 1; // excel row number of first data row
   const last = start + rows.length;
-  const gap = 1;
-  const netRow = last + gap + 1;
+  const netRow = last + 2; // excel row of the NET line
   const aoa = [
     ...head,
     ...body,
@@ -55,22 +83,28 @@ function costingSheet(costing, variant) {
     ['', 'Total Land Package (NET)', '', '', t.net],
     ['', 'Markup %', '', '', num(variant.markup)],
     ['', 'Markup Amount', '', '', t.markupAmt],
-    ['', 'Total Package with Markup', '', '', t.total],
+    ['', 'Land package with markup', '', '', t.landTotal],
+    ...priceLines(costing, t).map((l) => ['', l[0], '', '', l[1]]),
     ['', costing.ppBasis === 'adults' ? 'Persons (adults only)' : 'Persons (adults + children)', '', '', t.persons],
     ['', 'Per Person Price (PP)', '', '', t.pp],
+    ...extraBlocks(costing, t),
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  // live formulas so the sheet still works if someone edits it in Excel
+  // Typed sums such as 450+350*2 are written as Excel formulas so the sheet shows the same working.
+  const sumFormula = (raw) => {
+    const s = String(raw ?? '').replace(/,/g, '').trim();
+    return /[+\-*/()]/.test(s) && /^[0-9.+\-*/()\s]+$/.test(s) ? s : null;
+  };
   rows.forEach((r, i) => {
     const n = first + i;
-    ws[`E${n}`] = { t: 'n', v: rowTotal(r), f: `C${n}*D${n}` };
+    const fa = sumFormula(r.rate);
+    if (fa) ws['C' + n] = { t: 'n', v: evalAmount(r.rate), f: fa };
+    const fc = sumFormula(r.childRate);
+    if (fc) ws['D' + n] = { t: 'n', v: evalAmount(r.childRate), f: fc };
+    ws['E' + n] = { t: 'n', v: rowTotal(r), f: 'C' + n + '+D' + n };
   });
-  const setF = (row, f, v) => (ws[`E${row}`] = { t: 'n', v, f });
-  if (rows.length) setF(netRow, `SUM(E${first}:E${last})`, t.net);
-  setF(netRow + 2, `E${netRow}*E${netRow + 1}/100`, t.markupAmt);
-  setF(netRow + 3, `E${netRow}+E${netRow + 2}`, t.total);
-  setF(netRow + 5, `E${netRow + 3}/E${netRow + 4}`, t.pp);
-  ws['!cols'] = [{ wch: 10 }, { wch: 56 }, { wch: 16 }, { wch: 12 }, { wch: 16 }];
+  if (rows.length) ws['E' + netRow] = { t: 'n', v: t.net, f: 'SUM(E' + first + ':E' + last + ')' };
+  ws['!cols'] = [{ wch: 10 }, { wch: 56 }, { wch: 14 }, { wch: 14 }, { wch: 16 }];
   return ws;
 }
 
@@ -104,7 +138,7 @@ export function exportInvoice(inv, settings) {
     [],
     ['Day', 'Description', `Rate Per Adult (${code})`, 'No. of Pax', `Total (${code})`],
   ];
-  if (inv.showBreakdown) inv.rows.forEach((r) => aoa.push([r.day, r.desc, num(r.rate), num(r.pax), rowTotal(r)]));
+  if (inv.showBreakdown) inv.rows.forEach((r) => aoa.push([r.day, r.desc, evalAmount(r.rate), num(r.pax), rowTotal(r)]));
   else aoa.push(['', `${inv.variantLabel} — land package`, '', '', inv.net]);
   aoa.push(
     [],

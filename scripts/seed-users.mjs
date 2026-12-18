@@ -28,9 +28,10 @@ const pw = (name) => `CT1@${name.toLowerCase().replace(/\s+/g, '')}`;
 
 const TEAM = [
   { name: 'Amin Memon',   email: 'md@cityonetours.ae',       role: 'Admin' },
-  { name: 'Vijay',        email: 'vijay@cityonetours.ae',    role: 'Manager' },
+  { name: 'Vijay',        email: 'vijay@cityonetours.ae',    role: 'Admin' },
+  { name: 'Karuna',       email: 'seo@vvtravco.com',         role: 'Admin' },
   { name: 'Niteesh',      email: 'business@cityonetours.ae', role: 'Operator' },
-  { name: 'Amin Vohra',   email: 'dubai@cityonetours.ae',    role: 'Operator' },
+  { name: 'Amin Vohra',   email: 'dubai@cityonetours.ae',    role: 'Admin' },
   { name: 'Apoorva',      email: 'b2b@cityonetours.ae',      role: 'Operator' },
   { name: 'Priya Sunar',  email: 'ops@cityonetours.ae',      role: 'Operator' },
   { name: 'Suhail',       email: 'tax@cityonetours.ae',      role: 'Operator' },
