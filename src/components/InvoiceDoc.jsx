@@ -16,7 +16,7 @@ const imageData = (url) => new Promise((resolve, reject) => {
   image.src = url;
 });
 
-async function customerPDF({ title, number, customer, phone, email, travelFrom, travelTo, rows, total, paid = 0, dueDate, settings, logoUrl, hotels = [], notes = [], breakdown = null, currency = null, advance = null }) {
+async function customerPDF({ title, number, customer, phone, email, travelFrom, travelTo, rows, total, paid = 0, dueDate, settings, logoUrl, hotels = [], notes = [], breakdown = null, currency = null, advance = null, inclusions = [], exclusions = [] }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const [red, green, blue] = color(settings);
   const cur = currency || { code: 'AED', rate: 1 };
@@ -79,7 +79,8 @@ async function customerPDF({ title, number, customer, phone, email, travelFrom, 
     if (y > 600) { doc.addPage(); y = 54; }
     const lines = [['Land package', amt(breakdown.land)]];
     if (breakdown.hotel > 0) lines.push(['Hotel accommodation' + (breakdown.hotelName ? ' - ' + breakdown.hotelName : '') + ' (incl. tourism dirham)', amt(breakdown.hotel)]);
-    if (breakdown.visa > 0) lines.push(['Visa', amt(breakdown.visa)]);
+    if (breakdown.visaAdult > 0) lines.push([`Visa - adults (${breakdown.adults})`, amt(breakdown.visaAdult)]);
+    if (breakdown.visaChild > 0) lines.push([`Visa - children (${breakdown.children})`, amt(breakdown.visaChild)]);
     if (breakdown.extraBed > 0) lines.push(['Extra bed', amt(breakdown.extraBed)]);
     if (breakdown.supplements > 0) lines.push(['Supplements', amt(breakdown.supplements)]);
     if (breakdown.pp > 0) lines.push(['Per person', amt(breakdown.pp)]);
@@ -103,6 +104,14 @@ async function customerPDF({ title, number, customer, phone, email, travelFrom, 
     doc.text('Advance payment: ' + advance.pct + '% (' + amt(advance.amount) + ') is required before booking to confirm the reservation.', left, y);
     y += 26;
   }
+  const listBlocks = [['INCLUSIONS', inclusions], ['EXCLUSIONS', exclusions]].filter(([, items]) => items.length);
+  listBlocks.forEach(([heading, items]) => {
+    if (y > 680) { doc.addPage(); y = 54; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(red, green, blue); doc.text(heading, left, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(80);
+    items.forEach((item, i) => doc.text('- ' + item, left, y + 14 + i * 13));
+    y += 14 + items.length * 13 + 20;
+  });
   if (y > 735) { doc.addPage(); y = 54; }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(red, green, blue);
   if (!breakdown) doc.text(`Final package price: ${money(settings, total)}`, right, y, { align: 'right' });
@@ -124,10 +133,12 @@ async function customerPDF({ title, number, customer, phone, email, travelFrom, 
 
 export async function openCustomerQuote(costing, variant, settings, logoUrl) {
   const t = costingTotals(costing, variant);
-  const breakdown = { land: t.landTotal, hotel: t.hotel, hotelName: pricedHotel(costing)?.hotel || '', visa: t.visa, extraBed: t.extraBed, supplements: t.supplements, pp: t.pp, total: t.total };
+  const breakdown = { land: t.landTotal, hotel: t.hotel, hotelName: pricedHotel(costing)?.hotel || '', visa: t.visa, visaAdult: t.visaAdult, visaChild: t.visaChild, adults: costing.adults, children: costing.children, extraBed: t.extraBed, supplements: t.supplements, pp: t.pp, total: t.total };
+  const listItems = (text) => String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
   return customerPDF({ title: 'QUOTATION', number: costing.opNo, customer: costing.customer, phone: costing.phone,
     email: costing.email, travelFrom: costing.travelFrom, travelTo: costing.travelTo,
     rows: variant.rows, total: t.total, settings, logoUrl, hotels: optionTotals(costing, t), notes: QUOTE_NOTES,
+    inclusions: listItems(costing.inclusions), exclusions: listItems(costing.exclusions),
     breakdown, currency: quoteFx(costing), advance: advanceOf(costing, t.total) });
 }
 

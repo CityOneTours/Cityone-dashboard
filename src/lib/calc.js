@@ -63,10 +63,12 @@ export function supplementTotal(s) {
 // Hotel, visa, extra beds and supplements added on top of the land package.
 export function extrasTotals(costing) {
   const h = hotelTotals(pricedHotel(costing));
-  const visa = round2(evalAmount(costing.visaAdult) * num(costing.adults) + evalAmount(costing.visaChild) * num(costing.children));
+  const visaAdult = round2(evalAmount(costing.visaAdult) * num(costing.adults));
+  const visaChild = round2(evalAmount(costing.visaChild) * num(costing.children));
+  const visa = round2(visaAdult + visaChild);
   const extraBed = round2(h.extraBedRate * num(costing.extraBeds));
   const supplements = round2((costing.supplements || []).reduce((s, x) => s + supplementTotal(x), 0));
-  return { hotel: h.total, hotelDetail: h, visa, extraBed, supplements, extras: round2(h.total + visa + extraBed + supplements) };
+  return { hotel: h.total, hotelDetail: h, visa, visaAdult, visaChild, extraBed, supplements, extras: round2(h.total + visa + extraBed + supplements) };
 }
 
 // Quote currency: AED, INR or USD. For INR and USD the rate is typed by staff (currency per 1 AED).

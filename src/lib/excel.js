@@ -37,7 +37,8 @@ function priceLines(costing, t) {
   const adv = advanceOf(costing, t.total);
   const lines = [];
   if (t.hotel > 0) lines.push(['Hotel – ' + (h?.hotel || 'accommodation') + ' (incl. tourism dirham)', t.hotel]);
-  if (t.visa > 0) lines.push(['Visa', t.visa]);
+  if (t.visaAdult > 0) lines.push([`Visa - adults (${costing.adults})`, t.visaAdult]);
+  if (t.visaChild > 0) lines.push([`Visa - children (${costing.children})`, t.visaChild]);
   if (t.extraBed > 0) lines.push(['Extra bed', t.extraBed]);
   if (t.supplements > 0) lines.push(['Supplements', t.supplements]);
   lines.push(['Per person', t.pp]);

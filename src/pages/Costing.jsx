@@ -169,7 +169,7 @@ export function CostingEditor() {
   );
 
   const sendQuote = async () => {
-    if (!costing.customer.trim() || !costing.phone.trim()) return toast.error('Add a customer name and phone number first.');
+    if (!costing.customer.trim()) return toast.error('Add a customer name first.');
     if (t.total <= 0) return toast.error('Enter a final package rate before creating a quotation.');
     if (quoteFx(costing).code !== 'AED' && !(quoteFx(costing).rate > 0)) return toast.error('Type the exchange rate for ' + quoteFx(costing).code + ' first.');
     if (costing.businessType === 'Outbound' && !costing.destinationCountry?.trim()) return toast.error('Enter the outbound destination country.');
@@ -220,7 +220,7 @@ export function CostingEditor() {
           ) : (
             <div className="field"><label className="label">Nights (Inbound Dubai)</label><select className="input" value={variant.nights || ''} disabled={isConfirmed} onChange={(e) => loadInboundNights(e.target.value)}><option value="">Select nights</option>{inboundPackages.map((p) => <option key={p.nights} value={p.nights}>{p.label}</option>)}</select></div>
           )}
-          <div className="field"><label className="label">Phone</label><input className="input" value={costing.phone} onChange={(e) => patchCosting({ phone: e.target.value })} /></div>
+          <div className="field"><label className="label">Mobile number (optional)</label><input className="input" value={costing.phone || ''} onChange={(e) => patchCosting({ phone: e.target.value })} /></div>
           <div className="field"><label className="label">Email</label><input className="input" type="email" value={costing.email} onChange={(e) => patchCosting({ email: e.target.value })} /></div>
           <div className="field"><label className="label">Travel from</label><input className="input" type="date" value={costing.travelFrom} onChange={(e) => patchCosting({ travelFrom: e.target.value, ...(variant.nights ? { travelTo: addDays(e.target.value, variant.nights) } : {}) })} /></div>
           <div className="field"><label className="label">Travel to</label><input className="input" type="date" value={costing.travelTo} onChange={(e) => patchCosting({ travelTo: e.target.value })} /></div>
@@ -255,14 +255,14 @@ export function CostingEditor() {
         </div>
         <div className="costing-foot">
           <button className="btn sm ghost" onClick={addRow}><Plus size={14} /> Add day</button>
-          {costing.businessType === 'Outbound' ? <div className="costing-totals"><label className="label">Final outbound package rate (AED) <input className="input sm markup" type="number" min="0" step="0.01" value={variant.outboundFinal ?? ''} onChange={(e) => patchVariant({ outboundFinal: e.target.value })} /></label><div><span>Hotel (incl. TD)</span><b>{fmt(t.hotel)}</b></div><div><span>Visa</span><b>{fmt(t.visa)}</b></div><div><span>Supplements</span><b>{fmt(t.supplements)}</b></div><div><span>Extra bed</span><b>{fmt(t.extraBed)}</b></div><div className="grand"><span>Final package price</span><b>{fmt(t.total)}</b></div></div> : <div className="costing-totals">
+          {costing.businessType === 'Outbound' ? <div className="costing-totals"><label className="label">Final outbound package rate (AED) <input className="input sm markup" type="number" min="0" step="0.01" value={variant.outboundFinal ?? ''} onChange={(e) => patchVariant({ outboundFinal: e.target.value })} /></label><div><span>Hotel (incl. TD)</span><b>{fmt(t.hotel)}</b></div><div><span>Visa – adults</span><b>{fmt(t.visaAdult)}</b></div><div><span>Visa – children</span><b>{fmt(t.visaChild)}</b></div><div><span>Supplements</span><b>{fmt(t.supplements)}</b></div><div><span>Extra bed</span><b>{fmt(t.extraBed)}</b></div><div className="grand"><span>Final package price</span><b>{fmt(t.total)}</b></div></div> : <div className="costing-totals">
             <div><span>NET (land package)</span><b>{fmt(t.net)}</b></div>
             <div>
               <span>Markup %</span>
               <input className="input sm markup" type="number" min={0} value={variant.markup} onChange={(e) => patchVariant({ markup: Number(e.target.value) })} />
             </div>
             <div><span>Markup amount</span><b>{fmt(t.markupAmt)}</b></div>
-            <div><span>Land with markup</span><b>{fmt(t.landTotal)}</b></div><div><span>Hotel (incl. TD)</span><b>{fmt(t.hotel)}</b></div><div><span>Visa</span><b>{fmt(t.visa)}</b></div><div><span>Supplements</span><b>{fmt(t.supplements)}</b></div><div><span>Extra bed</span><b>{fmt(t.extraBed)}</b></div><div className="grand"><span>Final package price</span><b>{fmt(t.total)}</b></div>
+            <div><span>Land with markup</span><b>{fmt(t.landTotal)}</b></div><div><span>Hotel (incl. TD)</span><b>{fmt(t.hotel)}</b></div><div><span>Visa – adults</span><b>{fmt(t.visaAdult)}</b></div><div><span>Visa – children</span><b>{fmt(t.visaChild)}</b></div><div><span>Supplements</span><b>{fmt(t.supplements)}</b></div><div><span>Extra bed</span><b>{fmt(t.extraBed)}</b></div><div className="grand"><span>Final package price</span><b>{fmt(t.total)}</b></div>
             <div><span>Per person</span><b>{fmt(t.pp)}</b></div>
           </div>}
         </div>
@@ -339,6 +339,14 @@ export function CostingEditor() {
           <div className="field"><label className="label">Advance before booking (%)</label><input className="input" type="number" min={0} max={100} value={costing.advancePct ?? 50} disabled={isConfirmed} onChange={(e) => patchCosting({ advancePct: Number(e.target.value) || 0 })} /></div>
         </div>
         <p className="muted-text">The quotation shows every amount in {fx.code}. Type the rate yourself; it is not fetched automatically. Advance {adv.pct}%: {fmtCur(fx.code, adv.amount * fx.rate)} due before booking.</p>
+      </Card>
+
+      <Card title="Inclusions & exclusions (optional)" className="mt">
+        <div className="form-grid">
+          <div className="field"><label className="label">Inclusions (one per line)</label><textarea className="input" rows={4} disabled={isConfirmed} value={costing.inclusions || ''} placeholder="e.g. Airport transfers" onChange={(e) => patchCosting({ inclusions: e.target.value })} /></div>
+          <div className="field"><label className="label">Exclusions (one per line)</label><textarea className="input" rows={4} disabled={isConfirmed} value={costing.exclusions || ''} placeholder="e.g. International flights" onChange={(e) => patchCosting({ exclusions: e.target.value })} /></div>
+        </div>
+        <p className="muted-text">Optional. Filled lines are printed on the customer quotation.</p>
       </Card>
 
       <Card title="Notes" className="mt">
